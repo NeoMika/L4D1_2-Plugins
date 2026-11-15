@@ -10,7 +10,7 @@
 
 #define PLUGIN_NAME					"All4Dead"
 #define PLUGIN_TAG					"[A4D]"
-#define PLUGIN_VERSION				"4.0-2026/7/12"
+#define PLUGIN_VERSION				"4.1-2026/11/12"
 
 public Plugin myinfo = {
 	name = PLUGIN_NAME,
@@ -117,7 +117,7 @@ public void OnPluginStart() {
 
 	director_panic_forever = FindConVar("director_panic_forever");
 	
-	notify_players = CreateConVar("a4d_notify_players", "1", "Whether or not we announce changes in game.", FCVAR_NOTIFY);	
+	notify_players = CreateConVar("a4d_notify_players", "1", "If 1, Announce changes to all players in game", FCVAR_NOTIFY, true, 0.0, true, 1.0);
 	AutoExecConfig(true, "all4dead2");	
 
 	RegAdminCmd("a4d_spawn_infected", Command_SpawnInfected, ADMFLAG_ROOT);
@@ -555,7 +555,8 @@ void Do_SpawnInfected(int client, const char[] type)
 
 	if (bot > 0)
 	{
-		if(notify_players.BoolValue) CPrintToChatAll("%t", "has been spawned", type);
+		if(notify_players.BoolValue) CPrintToChatAll("%t", "has been spawned", client, type);
+		//else CPrintToChat(client, "%T", "has been spawned", client, client, type);
 		LogAction(client, -1, "[NOTICE]: (%L) has spawned a %s", client, type);
 
 		if (automatic_placement == false)
@@ -624,13 +625,15 @@ void Do_SpawnInfected_Old(int client, const char[] type, bool spawning_uncommon 
 		DispatchSpawn(zombie);
 		ActivateEntity(zombie);
 		TeleportEntity(zombie, vPos, NULL_VECTOR, NULL_VECTOR);
-		if(notify_players.BoolValue) CPrintToChatAll("%t", "has been spawned", type);
+		if(notify_players.BoolValue) CPrintToChatAll("%t", "has been spawned", client, type);
+		//else CPrintToChat(client, "%T", "has been spawned", client, client, type);
 		LogAction(client, -1, "[NOTICE]: (%L) has spawned a %s", client, type);
 		return;
 	} else {
 		StripAndExecuteClientCommand(client, "z_spawn_old", arguments);
 	}
-	if(notify_players.BoolValue) CPrintToChatAll("%t", "has been spawned", type);
+	if(notify_players.BoolValue) CPrintToChatAll("%t", "has been spawned", client, type);
+	//else CPrintToChat(client, "%T", "has been spawned", client, client, type);
 	LogAction(client, -1, "[NOTICE]: (%L) has spawned a %s", client, type);
 	//PrintToChatAll("Spawned a %s with automatic placement %b and uncommon %b", type, automatic_placement, spawning_uncommon);
 }
@@ -667,7 +670,8 @@ void Do_SpawnWitch(const int client, const bool bAutoSpawn)
 		return;
 	}
 
-	if(notify_players.BoolValue) CPrintToChatAll("%t", "has been spawned", "witch");
+	if(notify_players.BoolValue) CPrintToChatAll("%t", "has been spawned", client, "witch");
+	//else CPrintToChat(client, "%T", "has been spawned", client, client, "witch");
 	LogAction(client, -1, "[NOTICE]: (%L) has spawned a witch", client);
 }
 
@@ -703,15 +707,15 @@ void Do_SpawnUncommonInfected(int client, int type) {
  * 	spawned through z_spawn.
  * </remarks>
 */
-void Do_EnableAutoPlacement(int client, bool value) {
+void Do_EnableAutoPlacement(int client, bool value) 
+{
 	automatic_placement = value;
-	if (notify_players.BoolValue)
-	{
-		if (value == true)
-			CPrintToChat(client, "%T", "Automatic placement of spawned infected has been enabled", client);
-		else
-			CPrintToChat(client, "%T", "Automatic placement of spawned infected has been disabled", client);
-	}
+
+	if (value == true)
+		CPrintToChat(client, "%T", "Automatic placement of spawned infected has been enabled", client);
+	else
+		CPrintToChat(client, "%T", "Automatic placement of spawned infected has been disabled", client);
+
 	//LogAction(client, -1, "(%L) set %s to %i", client, "a4d_automatic_placement", value);	
 }
 
@@ -769,17 +773,9 @@ int Menu_SpawnItemsHandler(Menu menu, MenuAction action, int cindex, int itempos
 			} case 10: {
 				Do_SpawnItem(cindex, "oxygentank");
 			} case 11: {
-				float location[3];
-				if (!Misc_TraceClientViewToLocation(cindex, location)) {
-					GetClientAbsOrigin(cindex, location);
-				}
-				Do_CreateEntity(cindex, "weapon_ammo_spawn", MODEL_AMMO_L4D2, location, false);
+				Do_SpawnItem(cindex, "weapon_ammo_spawn");
 			} case 12: {
-				float location[3];
-				if (!Misc_TraceClientViewToLocation(cindex, location)) {
-					GetClientAbsOrigin(cindex, location);
-				}
-				Do_CreateEntity(cindex, "upgrade_laser_sight", "PROVIDED", location, false);
+				Do_SpawnItem(cindex, "upgrade_laser_sight");
 			} case 13: {
 				Do_SpawnItem(cindex, "weapon_upgradepack_incendiary");
 			} case 14: {
@@ -834,11 +830,35 @@ Action Command_SpawnItem(int client, int args) {
 */
 void Do_SpawnItem(int client, const char[] type) {
 
-	if (client == 0) {
+	if (client == 0) 
+	{
 		ReplyToCommand(client, "Can not use this command from the console."); 
-	} else {
-		StripAndExecuteClientCommand(client, "give", type);
-		if(notify_players.BoolValue) CPrintToChat(client, "%T", "has been spawned", client, type);
+	} 
+	else 
+	{
+		if (strcmp(type, "weapon_ammo_spawn", false) == 0)
+		{
+			float location[3];
+			if (!Misc_TraceClientViewToLocation(client, location)) {
+				GetClientAbsOrigin(client, location);
+			}
+			Do_CreateEntity(client, "weapon_ammo_spawn", MODEL_AMMO_L4D2, location, false);
+		}
+		else if (strcmp(type, "upgrade_laser_sight", false) == 0)
+		{
+			float location[3];
+			if (!Misc_TraceClientViewToLocation(client, location)) {
+				GetClientAbsOrigin(client, location);
+			}
+			Do_CreateEntity(client, "upgrade_laser_sight", "None", location, false);
+		}
+		else
+		{
+			StripAndExecuteClientCommand(client, "give", type);
+		}
+		
+		if(notify_players.BoolValue) CPrintToChatAll("%t", "has been spawned", client, type);
+		//else CPrintToChat(client, "%T", "has been spawned", client, client, type);
 		LogAction(client, -1, "[NOTICE]: (%L) has spawned a %s", client, type);
 	}
 }
@@ -851,7 +871,7 @@ void Do_CreateEntity(int client, const char[] name, const char[] model, float lo
 		return;
 	}
 
-	if (strcmp(model, "PROVIDED") != 0)
+	if (strcmp(model, "None") != 0)
 		SetEntityModel(entity, model);
 	DispatchSpawn(entity);
 	if (zombie) {
@@ -863,7 +883,7 @@ void Do_CreateEntity(int client, const char[] name, const char[] model, float lo
 	ActivateEntity(entity);
 	// Teleport the entity to the client's crosshair
 	TeleportEntity(entity, location, NULL_VECTOR, NULL_VECTOR);
-	LogAction(client, -1, "[NOTICE]: (%L) has created a %s (%s)", client, name, model);
+	//LogAction(client, -1, "[NOTICE]: (%L) has created a %s (%s)", client, name, model);
 }
 
 // Weapon Spawning functions
@@ -1054,7 +1074,8 @@ Action Command_ForcePanic(int client, int args) {
 void Do_ForcePanic(int client) {
 	L4D_ForcePanicEvent();
 	
-	if (notify_players.BoolValue) CPrintToChatAll("%t", "The zombies are coming!");	
+	if (notify_players.BoolValue) CPrintToChatAll("%t", "The zombies are coming!", client);	
+	//else CPrintToChat(client, "%T", "The zombies are coming!", client);
 	LogAction(client, -1, "[NOTICE]: (%L) executed %s", client, "a4d_force_panic");
 }
 
@@ -1079,10 +1100,17 @@ void Do_PanicForever(int client, bool value) {
 	if (notify_players.BoolValue)
 	{
 		if (value == true)
-			CPrintToChatAll("%t", "Endless panic events have started");
+			CPrintToChatAll("%t", "Endless panic events have started", client);
 		else
-			CPrintToChatAll("%t", "Endless panic events have ended");
+			CPrintToChatAll("%t", "Endless panic events have ended", client);
 	}
+	//else
+	//{
+	//	if (value == true)
+	//		CPrintToChat(client, "%T", "Endless panic events have started", client);
+	//	else
+	//		CPrintToChat(client, "%T", "Endless panic events have ended", client);
+	//}
 }
 
 // Configuration commands
@@ -1136,9 +1164,14 @@ Action Command_EnableNotifications(int client, int args) {
 }
 
 
-void Do_EnableNotifications(int client, bool value) {
+void Do_EnableNotifications(int client, bool value) 
+{
 	SetConVarBool(notify_players, value);
-	if (notify_players.BoolValue) CPrintToChat(client, "%T", "Player notifications have now been enabled", client);
+	if (notify_players.BoolValue)
+		CPrintToChat(client, "%T", "Player notifications have now been enabled", client);
+	else
+		CPrintToChat(client, "%T", "Player notifications have now been disabled", client);
+
 	LogAction(client, -1, "(%L) set %s to %i", client, "a4d_notify_players", value);	
 }
 
